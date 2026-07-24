@@ -1109,11 +1109,73 @@ function formatNum(n){ return n.toLocaleString('fr-FR'); }
 // ============================================================
 // EXPORTS PDF
 // ============================================================
-async function exportProductsPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Liste des produits', 10,10); doc.save('produits.pdf'); toast('PDF téléchargé'); }
-async function exportSuppliersPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Fournisseurs',10,10); doc.save('fournisseurs.pdf'); toast('PDF téléchargé'); }
-async function exportMovementsPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Mouvements',10,10); doc.save('mouvements.pdf'); toast('PDF téléchargé'); }
-async function exportHistoryPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Historique',10,10); doc.save('historique.pdf'); toast('PDF téléchargé'); }
-async function exportDashboardPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Dashboard',10,10); doc.save('dashboard.pdf'); toast('PDF téléchargé'); }
+async function exportProductsPDF() {
+    const {jsPDF}=window.jspdf; const doc=new jsPDF();
+    const res=await apiFetch('/products'); const products=await res.json();
+    const resSup=await apiFetch('/suppliers'); const suppliers=await resSup.json();
+    const supMap=Object.fromEntries(suppliers.map(s=>[s.id,s.name]));
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Liste des produits',14,16);
+    doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(100);
+    doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`,14,22);
+    doc.setTextColor(0);
+    doc.autoTable({
+        startY:26,head:[['Produit','Réf','Catégorie','Fournisseur','Stock','Seuil','Statut']],
+        body:products.map(p=>[p.name,p.ref,p.cat,supMap[p.supplier_id]||'—',`${p.stock} ${p.unit}`,`${p.min_stock} ${p.unit}`,p.stock===0?'Épuisé':p.stock<=p.min_stock?'Stock bas':'OK']),
+        styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[30,53,40],textColor:[168,216,181],fontStyle:'bold'},
+        columnStyles:{0:{cellWidth:50},1:{cellWidth:25},2:{cellWidth:30},3:{cellWidth:35},4:{cellWidth:20},5:{cellWidth:20},6:{cellWidth:20}},
+        didParseCell:function(d){if(d.section==='body'&&d.column.index===6){if(d.cell.raw==='Épuisé')d.cell.styles.textColor=[200,0,0];else if(d.cell.raw==='Stock bas')d.cell.styles.textColor=[200,150,0];else d.cell.styles.textColor=[0,150,0]}}
+    });
+    doc.save('produits.pdf'); toast('PDF téléchargé');
+}
+async function exportSuppliersPDF() {
+    const {jsPDF}=window.jspdf; const doc=new jsPDF();
+    const res=await apiFetch('/suppliers'); const suppliers=await res.json();
+    const resProd=await apiFetch('/products'); const products=await resProd.json();
+    const prodCount={}; products.forEach(p=>{if(p.supplier_id)prodCount[p.supplier_id]=(prodCount[p.supplier_id]||0)+1;});
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Liste des fournisseurs',14,16);
+    doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(100);
+    doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`,14,22);
+    doc.setTextColor(0);
+    doc.autoTable({
+        startY:26,head:[['Nom','Secteur','Contact','Email','Téléphone','Ville','Produits','Statut']],
+        body:suppliers.map(s=>[s.name,s.sector,s.contact||'',s.email||'',s.phone||'',s.city||'',prodCount[s.id]||0,s.status]),
+        styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[30,53,40],textColor:[168,216,181],fontStyle:'bold'},
+        columnStyles:{0:{cellWidth:40},1:{cellWidth:30},2:{cellWidth:30},3:{cellWidth:40},4:{cellWidth:30},5:{cellWidth:25},6:{cellWidth:15},7:{cellWidth:20}}
+    });
+    doc.save('fournisseurs.pdf'); toast('PDF téléchargé');
+}
+async function exportMovementsPDF() {
+    const {jsPDF}=window.jspdf; const doc=new jsPDF();
+    const res=await apiFetch('/movements'); const movements=await res.json();
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Mouvements de stock',14,16);
+    doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(100);
+    doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`,14,22);
+    doc.setTextColor(0);
+    doc.autoTable({
+        startY:26,head:[['Date','Produit','Catégorie','Type','Qté','Stock Av.','Stock Ap.','Motif','Opérateur']],
+        body:movements.map(m=>[m.date,m.product_name,m.cat,m.type,m.quantity,m.stock_before,m.stock_after,m.reason||'',m.operator]),
+        styles:{fontSize:7,cellPadding:2},headStyles:{fillColor:[30,53,40],textColor:[168,216,181],fontStyle:'bold'},
+        columnStyles:{0:{cellWidth:25},1:{cellWidth:35},2:{cellWidth:25},3:{cellWidth:20},4:{cellWidth:12},5:{cellWidth:15},6:{cellWidth:15},7:{cellWidth:30},8:{cellWidth:23}},
+        didParseCell:function(d){if(d.section==='body'&&d.column.index===3){if(d.cell.raw==='Entrée')d.cell.styles.textColor=[0,150,0];else d.cell.styles.textColor=[200,0,0]}}
+    });
+    doc.save('mouvements.pdf'); toast('PDF téléchargé');
+}
+async function exportHistoryPDF() {
+    const {jsPDF}=window.jspdf; const doc=new jsPDF();
+    const res=await apiFetch('/history'); const history=await res.json();
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Historique des actions',14,16);
+    doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(100);
+    doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`,14,22);
+    doc.setTextColor(0);
+    doc.autoTable({
+        startY:26,head:[['Date','Action','Produit','Détails','Opérateur']],
+        body:history.map(h=>[h.date,h.action,h.product||'',h.details||'',h.operator||'']),
+        styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[30,53,40],textColor:[168,216,181],fontStyle:'bold'},
+        columnStyles:{0:{cellWidth:30},1:{cellWidth:30},2:{cellWidth:40},3:{cellWidth:55},4:{cellWidth:25}}
+    });
+    doc.save('historique.pdf'); toast('PDF téléchargé');
+}
+async function exportDashboardPDF() { const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.text('Dashboard Marché du Terroir',14,16); doc.save('dashboard.pdf'); toast('PDF téléchargé'); }
 
 // ============================================================
 // EXPORT INVENTAIRE PDF (REFONDU)
